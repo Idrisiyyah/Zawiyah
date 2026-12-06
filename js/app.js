@@ -1,6 +1,6 @@
 
 const CFG=window.IDC_CONFIG||{};
-const LOGO='assets/logo.webp';
+const LOGO='logo.webp';
 /* ============ util ============ */
 const Q=(s,r=document)=>r.querySelector(s), QA=(s,r=document)=>Array.from(r.querySelectorAll(s));
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
