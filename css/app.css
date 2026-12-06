@@ -96,3 +96,15 @@ pre.js{white-space:pre-wrap;word-break:break-word;font-size:11.5px;background:#F
 @media(max-width:980px){.g4{grid-template-columns:repeat(2,1fr)}.g3{grid-template-columns:1fr}.g2{grid-template-columns:1fr}}
 @media(max-width:860px){.side{transform:translateX(-100%)}.side.open{transform:none;box-shadow:0 0 50px rgba(0,0,0,.45)}.main{margin-left:0}.menu{display:block}.page{padding:16px 14px 70px}.top{padding:10px 14px}.me div:first-child{display:none}.gs{max-width:none}}
 @media(max-width:560px){.fg{grid-template-columns:1fr}.kv{grid-template-columns:1fr}.kv dt{margin-top:6px}.g4{grid-template-columns:1fr}.hb{grid-template-columns:90px 1fr 36px}.mb{padding:0}.md{border-radius:0;min-height:100vh}.pipe{grid-template-columns:1fr 1fr}.pn{grid-template-columns:1fr 1fr}.pc,.pc:first-child{clip-path:none;border-radius:10px;margin:2px;padding:10px 12px}}
+
+/* menu samping di HP: latar penutup + tombol tutup */
+.scrim{display:none}.sx{display:none}
+@keyframes fade{from{opacity:0}}
+@media(max-width:860px){
+ .side{max-width:86vw}
+ .scrim{position:fixed;inset:0;background:rgba(10,18,50,.5);z-index:45}
+ body.sideopen .scrim{display:block;animation:fade .15s}
+ body.sideopen{overflow:hidden}
+ .sx{display:grid;place-items:center;position:absolute;top:12px;right:10px;width:38px;height:38px;border-radius:10px;border:0;background:rgba(255,255,255,.14);color:#fff;font-size:24px;line-height:1;cursor:pointer;z-index:2}
+ .brand{padding-right:44px}
+}
