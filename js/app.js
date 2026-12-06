@@ -1,4 +1,3 @@
-
 const CFG=window.IDC_CONFIG||{};
 const LOGO='logo.webp';
 /* ============ util ============ */
@@ -45,19 +44,41 @@ const val=id=>{const e=Q('#'+id);return e?e.value.trim():''};
 const today=()=>boot.today;
 
 /* ============ modal ============ */
+/* ============ riwayat & lapisan (menu samping / dialog) ============
+   Setiap lapisan yang terbuka mendapat satu entri riwayat, sehingga tombol Kembali menutup lapisan itu
+   (bukan keluar dari aplikasi). Pindah halaman memakai pushState agar Kembali mengembalikan ke menu sebelumnya. */
+const OV=[];let _ovCount=0,_skip=0,_pop=null,_popRes=null;
+function ovOpen(o){OV.push(o);history.pushState({ov:1},'');_ovCount++}
+function ovClosed(o){const i=OV.indexOf(o);if(i>=0)OV.splice(i,1);ovSync()}
+function ovSync(){
+  if(_pop)return;
+  const diff=_ovCount-OV.length;
+  if(diff>0){_ovCount-=diff;_skip++;_pop=new Promise(r=>{_popRes=r});history.go(-diff);
+    setTimeout(()=>{if(_pop&&_skip>0){_skip--;const r=_popRes;_pop=null;r&&r();ovSync()}},800)}
+}
+window.addEventListener('popstate',()=>{
+  if(_skip>0){_skip--;const r=_popRes;_pop=null;r&&r();ovSync();return}
+  if(OV.length){const o=OV.pop();_ovCount=Math.max(0,_ovCount-1);o.back();return}
+  const p=location.hash.slice(1);if(p&&p!==cur&&boot)go(p,'pop');
+});
+const sideOv={back(){const s=Q('#side');if(s)s.classList.remove('open');document.body.classList.remove('sideopen')}};
+const isSide=()=>{const s=Q('#side');return !!s&&s.classList.contains('open')};
+function openSide(){if(isSide())return;Q('#side').classList.add('open');document.body.classList.add('sideopen');ovOpen(sideOv)}
+function closeSide(){if(!isSide())return;sideOv.back();ovClosed(sideOv)}
 const stack=[];
 function modal(o){
   const bd=document.createElement('div');bd.className='mb';
   bd.innerHTML=`<div class="md${o.wide?' w':''}" role="dialog" aria-modal="true"><div class="mh"><h2>${esc(o.title)}</h2><button class="x" aria-label="Tutup">×</button></div><div class="mbd">${o.body}</div><div class="mf"></div></div>`;
   document.body.appendChild(bd);
-  const m={el:bd,close(){bd.remove();stack.splice(stack.indexOf(m),1);o.onClose&&o.onClose()},err(t){let e=Q('.err',bd);if(!e){e=document.createElement('div');e.className='err';Q('.mbd',bd).prepend(e)}e.textContent=t;bd.scrollTop=0},clearErr(){const e=Q('.err',bd);e&&e.remove()},q:s=>Q(s,bd),setBody(h){Q('.mbd',bd).innerHTML=h}};
+  const ovo={back(){if(!bd.isConnected)return;bd.remove();const i=stack.indexOf(m);if(i>=0)stack.splice(i,1);o.onClose&&o.onClose()}};
+  const m={el:bd,close(){if(!bd.isConnected)return;bd.remove();const i=stack.indexOf(m);if(i>=0)stack.splice(i,1);ovClosed(ovo);o.onClose&&o.onClose()},err(t){let e=Q('.err',bd);if(!e){e=document.createElement('div');e.className='err';Q('.mbd',bd).prepend(e)}e.textContent=t;bd.scrollTop=0},clearErr(){const e=Q('.err',bd);e&&e.remove()},q:s=>Q(s,bd),setBody(h){Q('.mbd',bd).innerHTML=h}};
   const mf=Q('.mf',bd);
   (o.actions||[]).forEach(a=>{const b=document.createElement('button');b.className='btn '+(a.cls||'');b.textContent=a.label;b.onclick=async()=>{m.clearErr();b.disabled=true;try{await a.fn(m,b)}catch(e){m.err(cleanErr(e))}finally{b.disabled=false}};mf.appendChild(b)});
   if(!(o.actions||[]).length)mf.remove();
   Q('.x',bd).onclick=()=>m.close();bd.addEventListener('mousedown',e=>{if(e.target===bd&&!o.sticky)m.close()});
-  stack.push(m);o.init&&o.init(m);return m;
+  stack.push(m);ovOpen(ovo);o.init&&o.init(m);return m;
 }
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&stack.length)stack[stack.length-1].close()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(stack.length)stack[stack.length-1].close();else closeSide()}});
 function ask(title,msg,label,needReason,cls){return new Promise(ok=>{modal({title,body:`<p>${msg}</p>${needReason?'<textarea id="rs" placeholder="Tulis alasan…"></textarea>':''}`,actions:[{label:'Batal',fn:m=>{m.close()}},{label,cls:cls||'p',fn:async m=>{const r=needReason?val('rs'):'ok';if(needReason&&!r)throw new Error('Alasan wajib diisi.');ok(r);m.close()}}],onClose:()=>ok(null)})})}
 
 /* ============ pemilih jamaah ============ */
@@ -103,21 +124,25 @@ const NAV=[
  ['laporan','chart','Laporan',()=>can('LAPORAN.LIHAT')],['pengguna','user','Pengguna & Akses',()=>can('USERS.LIHAT')],['audit','list','Jejak Audit',()=>can('AUDIT_LOG.LIHAT')],['sistem','pulse','Kesehatan Sistem',()=>can('USERS.KELOLA_AKSES')]];
 const PAGES={};let cur='';
 function shell(){
-  Q('#app').innerHTML=`<aside class="side" id="side"><div class="brand"><img class="logo" src="${LOGO}" alt="Logo Pengembangan Zawiyah Tarekat Idrisiyyah"><div><b>Idrisiyyah<br>Data Center</b><small>Pengembangan Zawiyah</small></div></div>
+  Q('#app').innerHTML=`<aside class="side" id="side"><button class="sx" data-act="menuclose" aria-label="Tutup menu">×</button><div class="brand"><img class="logo" src="${LOGO}" alt="Logo Pengembangan Zawiyah Tarekat Idrisiyyah"><div><b>Idrisiyyah<br>Data Center</b><small>Pengembangan Zawiyah</small></div></div>
   ${NAV.map(n=>n[0]==='_'?`<div class="nl">${n[1]}</div>`:n[3]()?`<button class="nav" data-act="go" data-p="${n[0]}" id="nav_${n[0]}">${ico(n[1])}<span>${n[2]}</span></button>`:'').join('')}
   <div class="sq"><b>Amanah dalam setiap data</b><span>Data jamaah yang tertata, aman, dan dapat dipertanggungjawabkan.</span><i>Islam for all mankind</i></div>
   <div class="sfoot">Versi ${esc(boot.app.versi)} · Google Sheets</div></aside>
+  <div class="scrim" data-act="menuclose"></div>
   <div class="main"><header class="top"><div class="l"><button class="menu" data-act="menu" aria-label="Menu">☰</button>
   ${can('JAMAAH.LIHAT')?`<div class="gs"><svg viewBox="0 0 24 24">${IC.search}</svg><input id="gsq" type="search" placeholder="Cari jamaah (nama / NIJ) lalu Enter…" aria-label="Pencarian jamaah"></div>`:`<b id="crumb"></b>`}</div>
   <div class="me"><div><b>${esc(boot.user.namaUser)}</b><small>${ROLE[boot.user.role]||boot.user.role}${boot.scope.all?'':' · '+esc(boot.scope.ids.map(zName).join(', '))}</small></div><div class="av">${esc(boot.user.namaUser.slice(0,2).toUpperCase())}</div><button class="btn s" data-act="logout" title="Keluar dari aplikasi">Keluar</button></div></header>
   <main class="page" id="page"></main></div>`;
   const g=Q('#gsq');if(g)g.addEventListener('keydown',e=>{if(e.key==='Enter'&&g.value.trim()){Object.assign(S.jamaah,{search:g.value.trim(),status:'',verifikasi:'',zawiyah:'',talqin:'',jk:'',page:1});go('jamaah');g.blur()}});
 }
-function go(p){
+function go(p,mode){
+  if(isSide())closeSide();
+  if(_pop){_pop.then(()=>go(p,mode));return}
   if(!PAGES[p]){p='dashboard'}
   const n=NAV.find(x=>x[0]===p);if(n&&n[3]&&!n[3]()){p=(NAV.find(x=>x[3]&&x[3]())||[])[0]||'dashboard'}
-  cur=p;if(location.hash!=='#'+p)history.replaceState(null,'','#'+p);
-  QA('.nav').forEach(b=>b.classList.toggle('on',b.id==='nav_'+p));Q('#side').classList.remove('open');
+  cur=p;const h='#'+p;
+  if(mode==='replace')history.replaceState({p},'',h);else if(mode!=='pop'&&location.hash!==h)history.pushState({p},'',h);
+  QA('.nav').forEach(b=>b.classList.toggle('on',b.id==='nav_'+p));
   const nn=NAV.find(x=>x[0]===p);const cr=Q('#crumb');if(cr)cr.textContent=nn?nn[2]:'';document.title=(nn?nn[2]+' · ':'')+'Idrisiyyah Data Center';
   Q('#page').innerHTML=skel();PAGES[p]().catch(e=>{Q('#page').innerHTML=`<div class="card err">${esc(e.message)}</div>`});scrollTo(0,0);
 }
@@ -378,7 +403,7 @@ PAGES.sistem=async()=>{
 
 /* ============ delegasi klik & input ============ */
 const ACT={
- go:(d)=>go(d.p),menu:()=>Q('#side').classList.toggle('open'),
+ go:(d)=>go(d.p),menu:()=>{isSide()?closeSide():openSide()},menuclose:()=>closeSide(),
  pg:(d)=>{const k=d.k,st=k==='verif'?S.verif:S[k];st.page=Math.max(1,st.page+Number(d.d));k==='keluarga'?refreshKeluarga():refreshJamaah(k==='verif')},
  profil:(d)=>showProfil(d.id),jnew:newJamaah,verif:(d)=>verifModal(d.id),
  znew:()=>zawForm(),zimp:zawImport,zdet:(d)=>zawDetail(d.id),knew:famForm,kdet:(d)=>famDetail(d.id),
@@ -407,6 +432,7 @@ function showDeny(msg,extra){
   Q('#app').innerHTML=`<div class="card deny"><img src="${LOGO}" alt="Logo"><h2>Tidak dapat melanjutkan</h2><p style="color:var(--muted)">${esc(msg)}</p>${extra?`<p class="hint">${esc(extra)}</p>`:''}<button class="btn p" data-act="reload">Coba lagi</button></div>`;
 }
 function showLogin(msg){
+  stack.slice().forEach(m=>m.close());closeSide();
   Q('#app').innerHTML=`<div class="card deny"><img src="${LOGO}" alt="Logo Pengembangan Zawiyah Tarekat Idrisiyyah"><h2>Idrisiyyah Data Center</h2><p style="color:var(--muted);margin:2px 0 14px">Pengembangan Zawiyah · Tarekat Idrisiyyah</p>${msg?`<div class="err" style="text-align:left">${esc(msg)}</div>`:''}<div id="gbtn" style="display:flex;justify-content:center;margin:18px 0 6px;min-height:44px"></div><p class="hint">Masuk dengan akun Google yang didaftarkan oleh Super Admin.</p></div>`;
   loadJs('https://accounts.google.com/gsi/client').then(()=>{
     google.accounts.id.initialize({client_id:CFG.CLIENT_ID,callback:onCred,ux_mode:'popup',auto_select:false});
@@ -418,11 +444,9 @@ async function onCred(resp){
   try{const res=await rpc({action:'login',idToken:resp.credential});setSession(res.session);await enter()}
   catch(e){setSession('');showLogin(e.message)}
 }
-let _hash=false;
 async function enter(){
   boot=await api('getBootstrap');shell();
-  if(!_hash){_hash=true;window.addEventListener('hashchange',()=>{const p=location.hash.slice(1);if(p&&p!==cur)go(p)})}
-  go(location.hash.slice(1)||'dashboard');
+  go(location.hash.slice(1)||'dashboard','replace');
 }
 ACT.logout=async()=>{try{await rpc({action:'logout',session:SESSION})}catch(e){}setSession('');boot=null;try{google.accounts.id.disableAutoSelect()}catch(e){}showLogin('Anda sudah keluar.')};
 ACT.reload=()=>location.reload();
