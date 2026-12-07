@@ -108,3 +108,7 @@ pre.js{white-space:pre-wrap;word-break:break-word;font-size:11.5px;background:#F
  .sx{display:grid;place-items:center;position:absolute;top:12px;right:10px;width:38px;height:38px;border-radius:10px;border:0;background:rgba(255,255,255,.14);color:#fff;font-size:24px;line-height:1;cursor:pointer;z-index:2}
  .brand{padding-right:44px}
 }
+
+/* struktur zawiyah */
+.zc{cursor:pointer;transition:.15s}.zc:hover{border-color:var(--green);transform:translateY(-1px)}
+.zr{display:flex;gap:10px;font-size:13px;padding:6px 0;border-top:1px solid #F0F3F7}.zr b{width:88px;flex:none;color:var(--muted);font-weight:600;font-size:12px}.zr span{min-width:0;word-break:break-word}
