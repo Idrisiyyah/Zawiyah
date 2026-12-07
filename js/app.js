@@ -115,11 +115,12 @@ pulse:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
 alert:'<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
 clip:'<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 14l2 2 4-4"/>',
 plus:'<path d="M12 5v14M5 12h14"/>',
+org:'<rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v5M5 17v-5h14v5"/>',
 search:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>'
 };
 const ico=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]||''}</svg>`;
 const NAV=[
- ['dashboard','dash','Dashboard',()=>can('DASHBOARD.LIHAT')],['jamaah','users','Data Jamaah',()=>can('JAMAAH.LIHAT')],['zawiyah','zaw','Zawiyah',()=>can('ZAWIYAH.LIHAT')],['keluarga','fam','Keluarga',()=>can('KELUARGA.LIHAT')],
+ ['dashboard','dash','Dashboard',()=>can('DASHBOARD.LIHAT')],['jamaah','users','Data Jamaah',()=>can('JAMAAH.LIHAT')],['zawiyah','zaw','Zawiyah',()=>can('ZAWIYAH.LIHAT')],['struktur','org','Struktur Zawiyah',()=>can('STRUKTUR.LIHAT')],['keluarga','fam','Keluarga',()=>can('KELUARGA.LIHAT')],
  ['mutasi','swap','Mutasi',()=>can('MUTASI.LIHAT')],['_','ADMINISTRASI'],['verifikasi','shield','Verifikasi Data',()=>can('JAMAAH.VERIFIKASI')],['pengajuan','check','Persetujuan',()=>can('PENGAJUAN_PERUBAHAN.LIHAT')],
  ['laporan','chart','Laporan',()=>can('LAPORAN.LIHAT')],['pengguna','user','Pengguna & Akses',()=>can('USERS.LIHAT')],['audit','list','Jejak Audit',()=>can('AUDIT_LOG.LIHAT')],['sistem','pulse','Kesehatan Sistem',()=>can('USERS.KELOLA_AKSES')]];
 const PAGES={};let cur='';
@@ -198,6 +199,7 @@ PAGES.dashboard=async()=>{
 
 /* ============ JAMAAH ============ */
 const S={jamaah:{page:1,search:'',status:'AKTIF',verifikasi:'',zawiyah:'',talqin:'',jk:''},keluarga:{page:1,search:'',status:'AKTIF',zawiyah:''},verif:{page:1,search:'',status:'AKTIF',verifikasi:'DALAM_PEMERIKSAAN',zawiyah:''},mutasi:{status:''},pengajuan:{status:'MENUNGGU'},lap:{jenis:'JAMAAH',zawiyah:'',status:'AKTIF'}};
+S.struktur={search:'',zawiyah:''};
 const zFilter=(sel)=>`<select data-f="zawiyah">${opts(boot.zawiyah.filter(z=>boot.scope.all||boot.scope.ids.includes(z.id)),sel,'Semua Zawiyah')}</select>`;
 const jamaahRows=(d,verif)=>d.data.map(x=>`<tr class="cl" data-act="profil" data-id="${esc(x.idJamaah)}"><td><div class="nm">${esc(x.nama)}</div><div class="sub">${esc(x.nij)}</div></td><td>${x.jk==='L'?'L':x.jk==='P'?'P':'-'}${x.usia!=null?' · '+x.usia+' th':''}</td><td>${esc(x.namaZawiyah||'-')}</td><td>${esc(x.hp||'-')}</td><td>${stPill(x.status)}</td><td>${vPill(x.verifikasi)}</td><td>${bar(x.kelengkapan)}</td>${verif?`<td><button class="btn s p" data-act="verif" data-id="${esc(x.idJamaah)}">Periksa</button></td>`:''}</tr>`).join('');
 async function listPage(key,verif){
@@ -239,6 +241,7 @@ async function showProfil(id){
   const r=await api('getJamaahProfil',id),d=r.data,nonaktif=d.statusJamaah==='NONAKTIF',pz=d.zawiyahAktif.map(z=>z.nama).join(', ')||'-';
   const act=[];
   if(can('JAMAAH.UBAH'))act.push({label:'✎ Edit',fn:async m=>{editJamaah(id)}});
+  if(!nonaktif&&can('STRUKTUR.TAMBAH')&&d.idZawiyahAktif.length===1)act.push({label:'★ Jadikan pengurus',fn:async m=>{strukturForm(d.idZawiyahAktif[0],{idJamaah:id,nama:d.namaLengkap,nij:d.nomorIndukJamaah},()=>{m.close();showProfil(id)})}});
   if(!nonaktif&&can('MUTASI.TAMBAH'))act.push({label:'⇄ Ajukan mutasi',fn:async m=>{m.close();newMutasi(id)}});
   if(!nonaktif&&can('JAMAAH.VERIFIKASI'))act.push({label:'✓ Verifikasi',fn:async m=>{verifModal(id)}});
   if(!nonaktif&&can('JAMAAH.NONAKTIFKAN'))act.push({label:'Nonaktifkan',cls:'d',fn:async m=>{const a=await ask('Nonaktifkan jamaah',`<b>${esc(d.namaLengkap)}</b> akan dinonaktifkan. Riwayat tetap tersimpan dan dapat diaktifkan kembali.`,'Nonaktifkan',1,'d');if(!a)return;const x=await api('deactivateJamaah',id,a);toast(x.pesan);m.close();refreshCur()}});
@@ -248,7 +251,7 @@ async function showProfil(id){
   act.push({label:'Tutup',fn:m=>m.close()});
   modal({title:d.namaLengkap,wide:true,actions:act,body:`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${stPill(d.statusJamaah)} ${vPill(d.statusVerifikasi)} <span class="pill">${esc(d.idJamaah)}</span></div>
   <div class="sec">Data pribadi</div><dl class="kv"><dt>NIJ</dt><dd>${esc(d.nomorIndukJamaah)}</dd><dt>Jenis kelamin</dt><dd>${esc(d.jenisKelamin||'-')}</dd><dt>Tempat, tgl lahir</dt><dd>${esc(d.tempatLahir||'-')}, ${esc(d.tanggalLahir||'-')}${d.usia!=null?' ('+d.usia+' tahun)':''}</dd><dt>Alamat</dt><dd>${esc(d.alamatLengkap||'-')}</dd><dt>No. HP</dt><dd>${esc(d.nomorHandphone||'-')}</dd><dt>Pendidikan</dt><dd>${esc(d.pendidikanTerakhir||'-')}</dd><dt>Pekerjaan</dt><dd>${esc(d.jenisPekerjaan||'-')}</dd><dt>Status talqin</dt><dd>${esc(d.statusTalqin||'-')}</dd><dt>Kartu keluarga</dt><dd>${esc(d.kartuKeluargaTerlampir||'-')}</dd></dl>
-  <div class="sec">Penempatan & keluarga</div><dl class="kv"><dt>Zawiyah saat ini</dt><dd>${esc(pz)}</dd><dt>Keluarga</dt><dd>${r.keluarga?`${esc(r.keluarga.kode)} — kepala: ${esc(r.keluarga.kepala)} (sebagai ${esc(r.keluarga.hubungan)})`:'Belum tergabung dalam keluarga'}</dd></dl>
+  <div class="sec">Penempatan & keluarga</div><dl class="kv"><dt>Zawiyah saat ini</dt><dd>${esc(pz)}</dd><dt>Keluarga</dt><dd>${r.keluarga?`${esc(r.keluarga.kode)} — kepala: ${esc(r.keluarga.kepala)} (sebagai ${esc(r.keluarga.hubungan)})`:'Belum tergabung dalam keluarga'}</dd>${can('STRUKTUR.LIHAT')?`<dt>Jabatan struktur</dt><dd>${(r.struktur||[]).length?r.struktur.map(x=>pill(x.jabatanLabel+' · '+x.namaZawiyah,'ok')).join(' '):'-'}</dd>`:''}</dl>
   <div class="sec">Kelengkapan data ${bar(r.kelengkapan.persen)}</div>${r.kelengkapan.kurang.length?`<div class="warn">Belum terisi: ${esc(r.kelengkapan.kurang.join(', '))}</div>`:'<div class="hint">Semua kolom terisi.</div>'}${d.catatanVerifikasi?`<div class="sec">Catatan verifikasi</div><p>${esc(d.catatanVerifikasi)}</p>`:''}
   <div class="sec">Riwayat penempatan</div><div class="tw"><table><thead><tr><th>Zawiyah</th><th>Mulai</th><th>Selesai</th><th>Status</th><th>Catatan</th></tr></thead><tbody>${r.riwayatPenempatan.map(p=>`<tr><td>${esc(p.zawiyah)}</td><td>${esc(p.mulai)}</td><td>${esc(p.selesai||'-')}</td><td>${stPill(p.status)}</td><td>${esc(p.catatan)}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">Belum ada riwayat</td></tr>'}</tbody></table></div>
   ${r.riwayatAudit.length?`<div class="sec">Riwayat perubahan data</div><div class="tw"><table><thead><tr><th>Waktu</th><th>Oleh</th><th>Aksi</th><th>Alasan</th></tr></thead><tbody>${r.riwayatAudit.map(a=>`<tr><td>${esc(a.waktu)}</td><td>${esc(a.oleh)}</td><td>${esc(a.aksi)}</td><td>${esc(a.alasan)}</td></tr>`).join('')}</tbody></table></div>`:''}`});
@@ -267,8 +270,8 @@ PAGES.zawiyah=async()=>{
   const d=await api('listZawiyah');
   Q('#page').innerHTML=`<div class="ph"><div><h1>Zawiyah</h1><p>${N(d.data.length)} Zawiyah dalam cakupan Anda.</p></div><div class="tb">${can('ZAWIYAH.TAMBAH')?'<button class="btn" data-act="zimp">Impor banyak</button><button class="btn p" data-act="znew">＋ Tambah Zawiyah</button>':''}</div></div>
   <div class="tb"><input type="search" id="zq" placeholder="Cari nama / kode Zawiyah…"></div>
-  <div class="tw"><table><thead><tr><th>Kode</th><th>Zawiyah</th><th>Wilayah</th><th>Jamaah aktif</th><th>L / P</th><th>Keluarga</th><th>Status</th></tr></thead><tbody id="zb"></tbody></table></div>`;
-  const draw=()=>{const q=val('zq').toLowerCase();Q('#zb').innerHTML=d.data.filter(z=>!q||(z.nama+z.kode+z.kabupaten).toLowerCase().includes(q)).map(z=>`<tr class="cl" data-act="zdet" data-id="${esc(z.id)}"><td>${esc(z.kode)}</td><td><div class="nm">${esc(z.nama)}</div><div class="sub">${esc(z.alamat)}</div></td><td>${esc([z.kecamatan,z.kabupaten,z.provinsi].filter(Boolean).join(', ')||'-')}</td><td><b>${N(z.jamaahAktif)}</b></td><td>${N(z.laki)} / ${N(z.perempuan)}</td><td>${N(z.keluarga)}</td><td>${stPill(z.status)}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">Tidak ada Zawiyah.</td></tr>'};
+  <div class="tw"><table><thead><tr><th>Kode</th><th>Zawiyah</th><th>Wilayah</th><th>Jamaah aktif</th><th>L / P</th><th>Keluarga</th><th>Status</th>${can('STRUKTUR.LIHAT')?'<th></th>':''}</tr></thead><tbody id="zb"></tbody></table></div>`;
+  const draw=()=>{const q=val('zq').toLowerCase();Q('#zb').innerHTML=d.data.filter(z=>!q||(z.nama+z.kode+z.kabupaten).toLowerCase().includes(q)).map(z=>`<tr class="cl" data-act="zdet" data-id="${esc(z.id)}"><td>${esc(z.kode)}</td><td><div class="nm">${esc(z.nama)}</div><div class="sub">${esc(z.alamat)}</div></td><td>${esc([z.kecamatan,z.kabupaten,z.provinsi].filter(Boolean).join(', ')||'-')}</td><td><b>${N(z.jamaahAktif)}</b></td><td>${N(z.laki)} / ${N(z.perempuan)}</td><td>${N(z.keluarga)}</td><td>${stPill(z.status)}</td>${can('STRUKTUR.LIHAT')?`<td><button class="btn s" data-act="zstr" data-id="${esc(z.id)}" title="Lihat struktur pengurus">Struktur</button></td>`:''}</tr>`).join('')||'<tr><td colspan="8" class="empty">Tidak ada Zawiyah.</td></tr>'};
   draw();Q('#zq').oninput=draw;
 };
 async function zawDetail(id){
@@ -285,6 +288,49 @@ function zawForm(z){z=z||{};modal({title:z.id?'Edit Zawiyah':'Tambah Zawiyah',st
   actions:[{label:'Batal',fn:m=>m.close()},{label:'Simpan',cls:'p',fn:async m=>{const x=await api('saveZawiyah',{idZawiyah:z.id||'',namaZawiyah:val('zN'),alamat:val('zA'),desaKelurahan:val('zD'),kecamatan:val('zK'),kabupatenKota:val('zB'),provinsi:val('zP')});m.close();toast(x.pesan);stack.slice().forEach(s=>s.close());go('zawiyah')}}]})}
 function zawImport(){modal({title:'Impor banyak Zawiyah',wide:true,sticky:true,body:`<p>Tempel dari spreadsheet, satu Zawiyah per baris, kolom dipisah <b>Tab</b>:<br><code>Nama · Alamat · Desa · Kecamatan · Kabupaten · Provinsi</code></p><textarea id="zi" style="min-height:200px" placeholder="Zawiyah Garut&#9;Jl. Merdeka 1&#9;Desa A&#9;Kec. B&#9;Garut&#9;Jawa Barat"></textarea><p class="hint">Nama yang sudah terdaftar dilewati. Maksimal 200 baris sekali impor.</p>`,
   actions:[{label:'Batal',fn:m=>m.close()},{label:'Impor',cls:'p',fn:async m=>{const rows=val('zi').split(/\r?\n/).map(l=>l.split('\t')).filter(c=>(c[0]||'').trim()).map(c=>({nama:c[0],alamat:c[1],desa:c[2],kecamatan:c[3],kabupaten:c[4],provinsi:c[5]}));if(!rows.length)throw new Error('Tidak ada baris untuk diimpor.');const x=await api('importZawiyah',rows);m.close();toast(x.pesan);go('zawiyah')}}]})}
+
+/* ============ STRUKTUR ZAWIYAH ============ */
+PAGES.struktur=async()=>{
+  const st=S.struktur;
+  Q('#page').innerHTML=`<div class="ph"><div><h1>Struktur Zawiyah</h1><p>Pengurus dan jabatan di setiap Zawiyah. Jabatan yang berakhir tersimpan sebagai riwayat.</p></div></div>
+  <div class="tb" data-st="struktur"><input type="search" data-f="search" placeholder="Cari Zawiyah atau nama pengurus…" value="${esc(st.search)}">${(boot.scope.all||boot.scope.ids.length>1)?zFilter(st.zawiyah):''}</div><div id="sg">${skel(4)}</div>`;
+  await refreshStruktur();
+};
+async function refreshStruktur(){
+  try{
+    const d=await api('listStruktur',S.struktur);if(!Q('#sg'))return;
+    const nm=a=>a.length?a.map(esc).join(', '):'<span class="hint">belum diisi</span>';
+    Q('#sg').innerHTML=d.data.length?`<div class="grid g3">${d.data.map(z=>`<div class="card zc" data-act="sdet" data-id="${esc(z.idZawiyah)}"><h3>${esc(z.namaZawiyah)} <span class="pill ${z.total?'ok':''}">${z.total} pengurus</span></h3>
+      <div class="zr"><b>Ketua</b><span>${nm(z.ketua)}</span></div><div class="zr"><b>Wakil Ketua</b><span>${nm(z.wakil)}</span></div><div class="zr"><b>Sekretaris</b><span>${nm(z.sekretaris)}</span></div><div class="zr"><b>Bendahara</b><span>${nm(z.bendahara)}</span></div>
+      ${z.lainnya?`<div class="zr"><b>Lainnya</b><span>${z.lainnya} orang (ustadz, khadijiyyah, dll.)</span></div>`:''}</div>`).join('')}</div>`:'<div class="card empty">Tidak ada Zawiyah yang cocok.</div>';
+  }catch(e){if(Q('#sg'))Q('#sg').innerHTML=`<div class="err">${esc(e.message)}</div>`}
+}
+async function strukturDetail(id){
+  const r=await api('getStrukturZawiyah',id),act=[];
+  const refresh=()=>{if(cur==='struktur')refreshStruktur()};
+  if(r.bisaTambah)act.push({label:'＋ Tambah pengurus',cls:'g',fn:async m=>{strukturForm(id,null,()=>{m.close();strukturDetail(id);refresh()})}});
+  act.push({label:'Tutup',fn:m=>m.close()});
+  const order=(boot.jabatan||[]).map(j=>j.kode);
+  const groups=order.map(k=>({k,label:(boot.jabatan.find(j=>j.kode===k)||{}).label,items:r.aktif.filter(x=>x.jabatan===k)})).filter(g=>g.items.length);
+  modal({title:'Struktur · '+r.zawiyah.nama,wide:true,actions:act,body:`<div style="margin-bottom:10px"><span class="pill">${esc(r.zawiyah.kode)}</span> <span class="pill ok">${r.aktif.length} pengurus aktif</span></div>
+  ${groups.length?groups.map(g=>`<div class="sec">${esc(g.label)}</div><div class="tw"><table><tbody>${g.items.map(x=>`<tr><td><div class="nm" style="cursor:pointer" data-act="profil" data-id="${esc(x.idJamaah)}">${esc(x.nama)}</div><div class="sub">${esc(x.nij)}${x.jabatan==='LAINNYA'?' · '+esc(x.keterangan):''}</div>${x.jamaahNonaktif?'<div>'+pill('jamaah nonaktif — akhiri jabatan','no')+'</div>':''}</td><td>${esc(x.hp||'-')}</td><td>sejak ${esc(x.mulai)}</td><td style="text-align:right">${r.bisaUbah?`<button class="btn s d" data-act="sakh" data-id="${esc(x.idStruktur)}" data-z="${esc(id)}" data-n="${esc(x.nama+' — '+x.jabatanLabel)}">Akhiri</button>`:''}</td></tr>`).join('')}</tbody></table></div>`).join(''):'<div class="empty">Belum ada pengurus tercatat untuk Zawiyah ini.</div>'}
+  ${r.riwayat.length?`<div class="sec">Riwayat jabatan (${r.riwayat.length})</div><div class="tw"><table><thead><tr><th>Nama</th><th>Jabatan</th><th>Masa jabatan</th><th>Catatan</th></tr></thead><tbody>${r.riwayat.map(x=>`<tr><td>${esc(x.nama)}</td><td>${esc(x.jabatanLabel)}</td><td>${esc(x.mulai)} → ${esc(x.selesai)}</td><td class="sub">${esc(x.catatan)}</td></tr>`).join('')}</tbody></table></div>`:''}`});
+}
+function strukturForm(idZawiyah,pre,onDone){
+  let pick=pre||null;const zn=zName(idZawiyah);
+  modal({title:'Tambah pengurus · '+zn,sticky:true,body:`<div class="fg">
+    ${pre?fld('Jamaah','',`<div class="nm">${esc(pre.nama)} <span class="sub">${esc(pre.nij)}</span></div>`,1):fld('Pilih jamaah (dari Zawiyah ini)','',picker('sj'),1)}
+    ${fld('Jabatan *','sjab',`<select id="sjab">${opts((boot.jabatan||[]).map(j=>[j.kode,j.label]),'','— pilih jabatan —')}</select>`)}
+    ${fld('Tanggal mulai','stg',`<input id="stg" type="date" max="${today()}" value="${today()}">`)}
+    <div class="fl f" id="sket" style="display:none"><label for="sk">Nama jabatan *</label><input id="sk" maxlength="100" placeholder="Contoh: Koordinator Dakwah"></div>
+    ${fld('Catatan (opsional)','scat','<input id="scat" maxlength="200">',1)}</div>
+    <p class="hint">Hanya jamaah aktif yang berpenempatan di Zawiyah ini yang dapat menjadi pengurus. Satu jabatan boleh dipegang beberapa orang, dan satu orang boleh memegang beberapa jabatan.</p>`,
+    init:m=>{if(!pre)bindPicker('sj',{zawiyah:idZawiyah,onPick:x=>pick=x});Q('#sjab').addEventListener('change',()=>{Q('#sket').style.display=val('sjab')==='LAINNYA'?'':'none'})},
+    actions:[{label:'Batal',fn:m=>m.close()},{label:'Simpan',cls:'p',fn:async m=>{
+      if(!pick)throw new Error('Pilih jamaah terlebih dahulu.');if(!val('sjab'))throw new Error('Pilih jabatan.');
+      const x=await api('tambahStruktur',{idZawiyah,idJamaah:pick.idJamaah,jabatan:val('sjab'),keterangan:val('sk'),tanggalMulai:val('stg'),catatan:val('scat')});
+      m.close();toast(x.pesan);onDone&&onDone()}}]});
+}
 
 /* ============ KELUARGA ============ */
 PAGES.keluarga=async()=>{
@@ -360,7 +406,7 @@ let lastLap=null;
 PAGES.laporan=async()=>{
   const st=S.lap;const exp=can('LAPORAN.EKSPOR');
   Q('#page').innerHTML=`<div class="ph"><div><h1>Laporan</h1><p>Tampilkan laporan${exp?' lalu ekspor ke Excel, PDF, atau CSV':''}.</p></div></div>
-  <div class="tb" data-st="lap"><select data-f="jenis">${opts([['JAMAAH','Daftar jamaah'],['REKAP_ZAWIYAH','Rekap per Zawiyah'],['USIA','Distribusi usia & jenis kelamin'],['KELENGKAPAN','Data belum lengkap'],['MUTASI','Riwayat mutasi']],st.jenis)}</select>
+  <div class="tb" data-st="lap"><select data-f="jenis">${opts([['JAMAAH','Daftar jamaah'],['REKAP_ZAWIYAH','Rekap per Zawiyah'],['USIA','Distribusi usia & jenis kelamin'],['KELENGKAPAN','Data belum lengkap'],['STRUKTUR','Daftar pengurus Zawiyah'],['MUTASI','Riwayat mutasi']],st.jenis)}</select>
   ${(boot.scope.all||boot.scope.ids.length>1)?zFilter(st.zawiyah):''}<select data-f="status">${opts([['','Semua status'],['AKTIF','Aktif'],['NONAKTIF','Nonaktif']],st.status)}</select>
   <button class="btn p" data-act="lshow">Tampilkan</button>${exp?'<button class="btn" data-act="lx" data-t="xlsx">⬇ Excel</button><button class="btn" data-act="lx" data-t="pdf">⬇ PDF</button><button class="btn" data-act="lx" data-t="csv">⬇ CSV</button>':''}</div><div id="lr"><div class="empty">Pilih jenis laporan lalu tekan <b>Tampilkan</b>.</div></div>`;
   lastLap=null;
@@ -403,6 +449,8 @@ PAGES.sistem=async()=>{
 
 /* ============ delegasi klik & input ============ */
 const ACT={
+ zstr:(d)=>strukturDetail(d.id),sdet:(d)=>strukturDetail(d.id),
+ sakh:async(d)=>{const a=await ask('Akhiri jabatan',`<b>${esc(d.n)}</b> akan diakhiri. Riwayat tetap tersimpan.`,'Akhiri jabatan',1,'d');if(!a)return;const x=await api('akhiriStruktur',d.id,a);toast(x.pesan);stack.slice().forEach(s=>s.close());strukturDetail(d.z);if(cur==='struktur')refreshStruktur()},
  go:(d)=>go(d.p),menu:()=>{isSide()?closeSide():openSide()},menuclose:()=>closeSide(),
  pg:(d)=>{const k=d.k,st=k==='verif'?S.verif:S[k];st.page=Math.max(1,st.page+Number(d.d));k==='keluarga'?refreshKeluarga():refreshJamaah(k==='verif')},
  profil:(d)=>showProfil(d.id),jnew:newJamaah,verif:(d)=>verifModal(d.id),
@@ -422,9 +470,9 @@ const ACT={
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el||el.tagName==='INPUT')return;if(e.target.closest('button')&&el.tagName!=='BUTTON'&&e.target.closest('button')!==el)return;const f=ACT[el.dataset.act];if(f){Promise.resolve(f(el.dataset,el)).catch(er=>toast(cleanErr(er),1))}});
 document.addEventListener('change',e=>{const el=e.target;if(el.dataset.act==='pchk'){ACT.pchk(el.dataset,el);return}
-  const f=el.dataset&&el.dataset.f;if(!f)return;const g=el.closest('[data-st]');if(!g)return;const st=({jamaah:S.jamaah,verif:S.verif,keluarga:S.keluarga,mutasi:S.mutasi,lap:S.lap,pengajuan:S.pengajuan,audit:S.audit||(S.audit={})})[g.dataset.st];if(!st)return;st[f]=el.value;st.page=1;
-  const k=g.dataset.st;if(k==='jamaah'||k==='verif')refreshJamaah(k==='verif');else if(k==='keluarga')refreshKeluarga();else if(k==='mutasi')refreshMutasi();else if(k==='audit')refreshAudit();else if(k==='pengajuan')go('pengajuan')});
-document.addEventListener('input',e=>{const el=e.target;if(el.dataset.f!=='search')return;const g=el.closest('[data-st]');const k=g.dataset.st;const st=({jamaah:S.jamaah,verif:S.verif,keluarga:S.keluarga,audit:S.audit||(S.audit={})})[k];st.search=el.value;st.page=1;deb('s'+k,()=>{k==='jamaah'||k==='verif'?refreshJamaah(k==='verif'):k==='keluarga'?refreshKeluarga():refreshAudit()})});
+  const f=el.dataset&&el.dataset.f;if(!f)return;const g=el.closest('[data-st]');if(!g)return;const st=({jamaah:S.jamaah,verif:S.verif,keluarga:S.keluarga,mutasi:S.mutasi,lap:S.lap,pengajuan:S.pengajuan,struktur:S.struktur,audit:S.audit||(S.audit={})})[g.dataset.st];if(!st)return;st[f]=el.value;st.page=1;
+  const k=g.dataset.st;if(k==='jamaah'||k==='verif')refreshJamaah(k==='verif');else if(k==='keluarga')refreshKeluarga();else if(k==='mutasi')refreshMutasi();else if(k==='audit')refreshAudit();else if(k==='pengajuan')go('pengajuan');else if(k==='struktur')refreshStruktur()});
+document.addEventListener('input',e=>{const el=e.target;if(el.dataset.f!=='search')return;const g=el.closest('[data-st]');const k=g.dataset.st;const st=({jamaah:S.jamaah,verif:S.verif,keluarga:S.keluarga,struktur:S.struktur,audit:S.audit||(S.audit={})})[k];st.search=el.value;st.page=1;deb('s'+k,()=>{k==='jamaah'||k==='verif'?refreshJamaah(k==='verif'):k==='keluarga'?refreshKeluarga():k==='struktur'?refreshStruktur():refreshAudit()})});
 document.addEventListener('click',e=>{if(e.target.closest('.pick'))return;QA('.pr').forEach(p=>p.hidden=true)});
 
 /* ============ mulai ============ */
