@@ -1,3 +1,4 @@
+
 const CFG=window.IDC_CONFIG||{};
 const LOGO='logo.webp';
 /* ============ util ============ */
@@ -65,6 +66,57 @@ const sideOv={back(){const s=Q('#side');if(s)s.classList.remove('open');document
 const isSide=()=>{const s=Q('#side');return !!s&&s.classList.contains('open')};
 function openSide(){if(isSide())return;Q('#side').classList.add('open');document.body.classList.add('sideopen');ovOpen(sideOv)}
 function closeSide(){if(!isSide())return;sideOv.back();ovClosed(sideOv)}
+/* ============ FOTO PROFIL ============ */
+const FOTO={};   // idJamaah -> {idMedia,url}
+const initials=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+const avatar=(id,nama,size,mid)=>`<span class="av2" style="--s:${size}px" data-act="fotobesar" data-id="${esc(id)}" data-n="${esc(nama)}" data-foto="${esc(id)}" data-mid="${esc(mid||'')}">${esc(initials(nama))}</span>`;
+const paint=(el,url)=>{el.style.backgroundImage=`url("${url}")`;el.classList.add('has')};
+async function hydrateAvatars(root){
+  const els=QA('.av2[data-foto]',root).filter(el=>el.dataset.mid);const need=[];
+  els.forEach(el=>{const c=FOTO[el.dataset.foto];if(c&&c.idMedia===el.dataset.mid)paint(el,c.url);else need.push(el.dataset.foto)});
+  const ids=[...new Set(need)];
+  for(let i=0;i<ids.length;i+=25){
+    try{const r=await api('getFotoBanyak',ids.slice(i,i+25));
+      Object.keys(r.data).forEach(id=>{FOTO[id]={idMedia:r.data[id].idMedia,url:r.data[id].dataUrl};QA('.av2[data-foto="'+id+'"]',root).forEach(el=>paint(el,FOTO[id].url))})}catch(e){}
+  }
+}
+/** Mengecilkan foto di perangkat sebelum dikirim: sisi terpanjang ≤ 640 px, JPEG, target ≤ 70 KB. */
+async function kecilkanFoto(file){
+  if(!file||!/^image\//.test(file.type))throw new Error('Pilih file gambar (foto).');
+  if(file.size>15*1024*1024)throw new Error('Gambar terlalu besar (maksimal 15 MB).');
+  let bmp;
+  try{bmp=await createImageBitmap(file,{imageOrientation:'from-image'})}
+  catch(e){bmp=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('Gambar tidak dapat dibaca.'));i.src=URL.createObjectURL(file)})}
+  const w0=bmp.width||bmp.naturalWidth,h0=bmp.height||bmp.naturalHeight;
+  if(!w0||!h0)throw new Error('Gambar tidak dapat dibaca.');
+  let max=640,q=0.8,url='',bytes=0;
+  for(let i=0;i<10;i++){
+    const sc=Math.min(1,max/Math.max(w0,h0)),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(w0*sc));cv.height=Math.max(1,Math.round(h0*sc));
+    const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,cv.width,cv.height);c.drawImage(bmp,0,0,cv.width,cv.height);
+    url=cv.toDataURL('image/jpeg',q);bytes=Math.floor((url.length-23)*3/4);
+    if(bytes<=70*1024)break;
+    if(q>0.55)q-=0.1;else max=Math.round(max*0.85);
+  }
+  if(bytes>140*1024)throw new Error('Foto tidak dapat dikecilkan cukup. Coba foto lain.');
+  return {url,bytes};
+}
+function fotoDialog(id,nama,ada){
+  let baru=null;
+  modal({title:'Foto · '+nama,sticky:true,body:`<div class="fdlg"><div class="pv" id="fpv">${esc(initials(nama))}</div><div class="hint" id="fst" style="text-align:center;margin-bottom:12px">${ada?'Foto saat ini. Pilih foto baru untuk menggantinya.':'Belum ada foto. Foto wajah harus jelas dan menghadap ke depan agar mudah dicocokkan saat absensi.'}</div>
+  <div class="tb" style="justify-content:center"><button class="btn p" type="button" id="bcam">📷 Ambil foto</button><button class="btn" type="button" id="bgal">🖼 Pilih dari galeri</button></div>
+  <input type="file" id="ff2" accept="image/*" capture="user" hidden><input type="file" id="ff1" accept="image/*" hidden></div>`,
+    init:m=>{
+      const pv=Q('#fpv',m.el),st=Q('#fst',m.el);
+      if(ada&&FOTO[id])paint(pv,FOTO[id].url);
+      const pilih=async f=>{try{st.textContent='Memproses foto…';const r=await kecilkanFoto(f);baru=r;pv.style.backgroundImage=`url("${r.url}")`;pv.classList.add('has');st.innerHTML=`Siap disimpan · <span id="fkb">${Math.round(r.bytes/1024)}</span> KB`;m.clearErr()}catch(e){baru=null;m.err(cleanErr(e));st.textContent=''}};
+      Q('#bcam',m.el).onclick=()=>Q('#ff2',m.el).click();Q('#bgal',m.el).onclick=()=>Q('#ff1',m.el).click();
+      ['#ff1','#ff2'].forEach(sel=>{Q(sel,m.el).onchange=e=>{const f=e.target.files[0];e.target.value='';f&&pilih(f)}});
+    },
+    actions:[{label:'Batal',fn:m=>m.close()},
+      ...(ada?[{label:'Hapus foto',cls:'d',fn:async m=>{const a=await ask('Hapus foto','Foto akan dihapus (dapat dipulihkan dari tempat sampah Drive sekitar 30 hari).','Hapus',1,'d');if(!a)return;const x=await api('hapusFotoProfil',id,a);delete FOTO[id];toast(x.pesan);stack.slice().forEach(s=>s.close());showProfil(id)}}]:[]),
+      {label:'Simpan foto',cls:'p',fn:async m=>{if(!baru)throw new Error('Pilih atau ambil foto terlebih dahulu.');const x=await api('unggahFotoProfil',id,baru.url);delete FOTO[id];toast(x.pesan);stack.slice().forEach(s=>s.close());showProfil(id)}}]});
+}
+
 const stack=[];
 function modal(o){
   const bd=document.createElement('div');bd.className='mb';
@@ -76,7 +128,7 @@ function modal(o){
   (o.actions||[]).forEach(a=>{const b=document.createElement('button');b.className='btn '+(a.cls||'');b.textContent=a.label;b.onclick=async()=>{m.clearErr();b.disabled=true;try{await a.fn(m,b)}catch(e){m.err(cleanErr(e))}finally{b.disabled=false}};mf.appendChild(b)});
   if(!(o.actions||[]).length)mf.remove();
   Q('.x',bd).onclick=()=>m.close();bd.addEventListener('mousedown',e=>{if(e.target===bd&&!o.sticky)m.close()});
-  stack.push(m);ovOpen(ovo);o.init&&o.init(m);return m;
+  stack.push(m);ovOpen(ovo);o.init&&o.init(m);hydrateAvatars(bd);return m;
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(stack.length)stack[stack.length-1].close();else closeSide()}});
 function ask(title,msg,label,needReason,cls){return new Promise(ok=>{modal({title,body:`<p>${msg}</p>${needReason?'<textarea id="rs" placeholder="Tulis alasan…"></textarea>':''}`,actions:[{label:'Batal',fn:m=>{m.close()}},{label,cls:cls||'p',fn:async m=>{const r=needReason?val('rs'):'ok';if(needReason&&!r)throw new Error('Alasan wajib diisi.');ok(r);m.close()}}],onClose:()=>ok(null)})})}
@@ -240,6 +292,7 @@ const refreshCur=()=>{if(cur==='jamaah'||cur==='verifikasi')refreshJamaah(cur===
 async function showProfil(id){
   const r=await api('getJamaahProfil',id),d=r.data,nonaktif=d.statusJamaah==='NONAKTIF',pz=d.zawiyahAktif.map(z=>z.nama).join(', ')||'-';
   const act=[];
+  if(!nonaktif&&r.foto&&r.foto.bisaUbah)act.push({label:'📷 Foto',fn:async m=>{fotoDialog(id,d.namaLengkap,r.foto.ada)}});
   if(can('JAMAAH.UBAH'))act.push({label:'✎ Edit',fn:async m=>{editJamaah(id)}});
   if(!nonaktif&&can('STRUKTUR.TAMBAH')&&d.idZawiyahAktif.length===1)act.push({label:'★ Jadikan pengurus',fn:async m=>{strukturForm(d.idZawiyahAktif[0],{idJamaah:id,nama:d.namaLengkap,nij:d.nomorIndukJamaah},()=>{m.close();showProfil(id)})}});
   if(!nonaktif&&can('MUTASI.TAMBAH'))act.push({label:'⇄ Ajukan mutasi',fn:async m=>{m.close();newMutasi(id)}});
@@ -249,7 +302,7 @@ async function showProfil(id){
   if(nonaktif&&can('JAMAAH.NONAKTIFKAN'))act.push({label:'Aktifkan kembali',cls:'g',fn:async m=>{reactivate(id,d.namaLengkap,m)}});
   if(nonaktif&&!can('JAMAAH.NONAKTIFKAN')&&can('PENGAJUAN_PERUBAHAN.TAMBAH'))act.push({label:'Ajukan aktifkan kembali',fn:async m=>{reactivate(id,d.namaLengkap,m,true)}});
   act.push({label:'Tutup',fn:m=>m.close()});
-  modal({title:d.namaLengkap,wide:true,actions:act,body:`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${stPill(d.statusJamaah)} ${vPill(d.statusVerifikasi)} <span class="pill">${esc(d.idJamaah)}</span></div>
+  modal({title:d.namaLengkap,wide:true,actions:act,body:`<div class="pfh">${avatar(d.idJamaah,d.namaLengkap,88,r.foto&&r.foto.idMedia)}<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${stPill(d.statusJamaah)} ${vPill(d.statusVerifikasi)} <span class="pill">${esc(d.idJamaah)}</span></div></div>
   <div class="sec">Data pribadi</div><dl class="kv"><dt>NIJ</dt><dd>${esc(d.nomorIndukJamaah)}</dd><dt>Jenis kelamin</dt><dd>${esc(d.jenisKelamin||'-')}</dd><dt>Tempat, tgl lahir</dt><dd>${esc(d.tempatLahir||'-')}, ${esc(d.tanggalLahir||'-')}${d.usia!=null?' ('+d.usia+' tahun)':''}</dd><dt>Alamat</dt><dd>${esc(d.alamatLengkap||'-')}</dd><dt>No. HP</dt><dd>${esc(d.nomorHandphone||'-')}</dd><dt>Pendidikan</dt><dd>${esc(d.pendidikanTerakhir||'-')}</dd><dt>Pekerjaan</dt><dd>${esc(d.jenisPekerjaan||'-')}</dd><dt>Status talqin</dt><dd>${esc(d.statusTalqin||'-')}</dd><dt>Kartu keluarga</dt><dd>${esc(d.kartuKeluargaTerlampir||'-')}</dd></dl>
   <div class="sec">Penempatan & keluarga</div><dl class="kv"><dt>Zawiyah saat ini</dt><dd>${esc(pz)}</dd><dt>Keluarga</dt><dd>${r.keluarga?`${esc(r.keluarga.kode)} — kepala: ${esc(r.keluarga.kepala)} (sebagai ${esc(r.keluarga.hubungan)})`:'Belum tergabung dalam keluarga'}</dd>${can('STRUKTUR.LIHAT')?`<dt>Jabatan struktur</dt><dd>${(r.struktur||[]).length?r.struktur.map(x=>pill(x.jabatanLabel+' · '+x.namaZawiyah,'ok')).join(' '):'-'}</dd>`:''}</dl>
   <div class="sec">Kelengkapan data ${bar(r.kelengkapan.persen)}</div>${r.kelengkapan.kurang.length?`<div class="warn">Belum terisi: ${esc(r.kelengkapan.kurang.join(', '))}</div>`:'<div class="hint">Semua kolom terisi.</div>'}${d.catatanVerifikasi?`<div class="sec">Catatan verifikasi</div><p>${esc(d.catatanVerifikasi)}</p>`:''}
@@ -313,7 +366,7 @@ async function strukturDetail(id){
   const order=(boot.jabatan||[]).map(j=>j.kode);
   const groups=order.map(k=>({k,label:(boot.jabatan.find(j=>j.kode===k)||{}).label,items:r.aktif.filter(x=>x.jabatan===k)})).filter(g=>g.items.length);
   modal({title:'Struktur · '+r.zawiyah.nama,wide:true,actions:act,body:`<div style="margin-bottom:10px"><span class="pill">${esc(r.zawiyah.kode)}</span> <span class="pill ok">${r.aktif.length} pengurus aktif</span></div>
-  ${groups.length?groups.map(g=>`<div class="sec">${esc(g.label)}</div><div class="tw"><table><tbody>${g.items.map(x=>`<tr><td><div class="nm" style="cursor:pointer" data-act="profil" data-id="${esc(x.idJamaah)}">${esc(x.nama)}</div><div class="sub">${esc(x.nij)}${x.jabatan==='LAINNYA'?' · '+esc(x.keterangan):''}</div>${x.jamaahNonaktif?'<div>'+pill('jamaah nonaktif — akhiri jabatan','no')+'</div>':''}</td><td>${esc(x.hp||'-')}</td><td>sejak ${esc(x.mulai)}</td><td style="text-align:right">${r.bisaUbah?`<button class="btn s d" data-act="sakh" data-id="${esc(x.idStruktur)}" data-z="${esc(id)}" data-n="${esc(x.nama+' — '+x.jabatanLabel)}">Akhiri</button>`:''}</td></tr>`).join('')}</tbody></table></div>`).join(''):'<div class="empty">Belum ada pengurus tercatat untuk Zawiyah ini.</div>'}
+  ${groups.length?groups.map(g=>`<div class="sec">${esc(g.label)}</div><div class="tw"><table><tbody>${g.items.map(x=>`<tr><td style="width:56px;padding-right:0">${avatar(x.idJamaah,x.nama,44,x.fotoId)}</td><td><div class="nm" style="cursor:pointer" data-act="profil" data-id="${esc(x.idJamaah)}">${esc(x.nama)}</div><div class="sub">${esc(x.nij)}${x.jabatan==='LAINNYA'?' · '+esc(x.keterangan):''}</div>${x.jamaahNonaktif?'<div>'+pill('jamaah nonaktif — akhiri jabatan','no')+'</div>':''}</td><td>${esc(x.hp||'-')}</td><td>sejak ${esc(x.mulai)}</td><td style="text-align:right">${r.bisaUbah?`<button class="btn s d" data-act="sakh" data-id="${esc(x.idStruktur)}" data-z="${esc(id)}" data-n="${esc(x.nama+' — '+x.jabatanLabel)}">Akhiri</button>`:''}</td></tr>`).join('')}</tbody></table></div>`).join(''):'<div class="empty">Belum ada pengurus tercatat untuk Zawiyah ini.</div>'}
   ${r.riwayat.length?`<div class="sec">Riwayat jabatan (${r.riwayat.length})</div><div class="tw"><table><thead><tr><th>Nama</th><th>Jabatan</th><th>Masa jabatan</th><th>Catatan</th></tr></thead><tbody>${r.riwayat.map(x=>`<tr><td>${esc(x.nama)}</td><td>${esc(x.jabatanLabel)}</td><td>${esc(x.mulai)} → ${esc(x.selesai)}</td><td class="sub">${esc(x.catatan)}</td></tr>`).join('')}</tbody></table></div>`:''}`});
 }
 function strukturForm(idZawiyah,pre,onDone){
@@ -443,12 +496,14 @@ PAGES.sistem=async()=>{
   const TL={KRITIS:'no',PERINGATAN:'wa',INFO:'in'};
   Q('#page').innerHTML=`<div class="ph"><div><h1>Kesehatan Sistem</h1><p>Pemeriksaan integritas data, backup, dan pengujian keamanan.</p></div><div class="tb"><button class="btn" data-act="uji">Jalankan uji keamanan</button><button class="btn p" data-act="backup">Backup sekarang</button></div></div>
   <div class="grid g3"><div class="card stat"><small>Masalah kritis</small><b style="color:${d.kritis?'var(--red)':'var(--green)'}">${d.kritis}</b><span>${d.kritis?'perlu segera diperbaiki':'data konsisten'}</span></div><div class="card stat"><small>Backup terakhir</small><b style="font-size:17px;margin-top:8px">${esc(d.backupTerakhir||'Belum ada')}</b><span>otomatis harian pukul 02.00</span></div><div class="card stat"><small>Baris data (jamaah)</small><b>${N(d.baris.MASTER_JAMAAH)}</b><span>batas Google Sheets ±${N(d.batasSel)} sel per berkas</span></div></div>
+  ${d.media&&d.media.siap?`<div class="card" style="margin-top:14px"><h3>Penyimpanan foto & berkas</h3><div class="kv"><dt>Foto tersimpan</dt><dd id="mjml">${N(d.media.jumlah)} berkas (${d.media.mb} MB)</dd>${d.media.drivePakaiMB!=null?`<dt>Google Drive</dt><dd>${N(d.media.drivePakaiMB)} MB terpakai dari ${N(d.media.driveBatasGB)} GB <span class="hint">(dibagi dengan Gmail & Foto Google)</span></dd>`:''}</div></div>`:''}
   <div class="sec" style="margin-top:20px">Hasil pemeriksaan integritas</div>${d.masalah.length?d.masalah.map(m=>`<div class="card" style="margin-bottom:10px"><div>${pill(m.tingkat,TL[m.tingkat])} <b>${esc(m.judul)}</b> — ${m.jumlah} kasus</div><div class="sub" style="margin-top:6px">${m.contoh.map(esc).join('<br>')}</div></div>`).join(''):'<div class="card"><span class="pill ok">✓ Tidak ada masalah ditemukan</span></div>'}
   <div class="sec" style="margin-top:20px">Jumlah baris per tabel</div><div class="card">${hbars(Object.keys(d.baris).map(k=>({l:k,v:d.baris[k]})))}</div>`;
 };
 
 /* ============ delegasi klik & input ============ */
 const ACT={
+ fotobesar:(d)=>{const c=FOTO[d.id];if(!c)return;modal({title:d.n,body:`<img src="${c.url}" alt="Foto ${esc(d.n)}" style="width:100%;border-radius:12px;display:block">`,actions:[{label:'Tutup',fn:m=>m.close()}]})},
  zstr:(d)=>strukturDetail(d.id),sdet:(d)=>strukturDetail(d.id),
  sakh:async(d)=>{const a=await ask('Akhiri jabatan',`<b>${esc(d.n)}</b> akan diakhiri. Riwayat tetap tersimpan.`,'Akhiri jabatan',1,'d');if(!a)return;const x=await api('akhiriStruktur',d.id,a);toast(x.pesan);stack.slice().forEach(s=>s.close());strukturDetail(d.z);if(cur==='struktur')refreshStruktur()},
  go:(d)=>go(d.p),menu:()=>{isSide()?closeSide():openSide()},menuclose:()=>closeSide(),
