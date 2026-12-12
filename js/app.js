@@ -1,4 +1,3 @@
-
 const CFG=window.IDC_CONFIG||{};
 const LOGO='logo.webp';
 /* ============ util ============ */
@@ -60,7 +59,7 @@ function ovSync(){
 window.addEventListener('popstate',()=>{
   if(_skip>0){_skip--;const r=_popRes;_pop=null;r&&r();ovSync();return}
   if(OV.length){const o=OV.pop();_ovCount=Math.max(0,_ovCount-1);o.back();return}
-  const p=location.hash.slice(1);if(p&&p!==cur&&boot)go(p,'pop');
+  const p=location.hash.slice(1);if(p&&p!==cur&&boot)(MODE==='S'?goS:go)(p,'pop');
 });
 const sideOv={back(){const s=Q('#side');if(s)s.classList.remove('open');document.body.classList.remove('sideopen')}};
 const isSide=()=>{const s=Q('#side');return !!s&&s.classList.contains('open')};
@@ -174,7 +173,7 @@ const ico=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]||''}</svg>`;
 const NAV=[
  ['dashboard','dash','Dashboard',()=>can('DASHBOARD.LIHAT')],['jamaah','users','Data Jamaah',()=>can('JAMAAH.LIHAT')],['zawiyah','zaw','Zawiyah',()=>can('ZAWIYAH.LIHAT')],['struktur','org','Struktur Zawiyah',()=>can('STRUKTUR.LIHAT')],['keluarga','fam','Keluarga',()=>can('KELUARGA.LIHAT')],
  ['mutasi','swap','Mutasi',()=>can('MUTASI.LIHAT')],['_','ADMINISTRASI'],['verifikasi','shield','Verifikasi Data',()=>can('JAMAAH.VERIFIKASI')],['pengajuan','check','Persetujuan',()=>can('PENGAJUAN_PERUBAHAN.LIHAT')],
- ['laporan','chart','Laporan',()=>can('LAPORAN.LIHAT')],['pengguna','user','Pengguna & Akses',()=>can('USERS.LIHAT')],['audit','list','Jejak Audit',()=>can('AUDIT_LOG.LIHAT')],['sistem','pulse','Kesehatan Sistem',()=>can('USERS.KELOLA_AKSES')]];
+ ['laporan','chart','Laporan',()=>can('LAPORAN.LIHAT')],['pengguna','user','Pengguna & Akses',()=>can('USERS.LIHAT')],['akun','key','Akun Pengurus',()=>can('USERS.KELOLA_AKSES')],['audit','list','Jejak Audit',()=>can('AUDIT_LOG.LIHAT')],['sistem','pulse','Kesehatan Sistem',()=>can('USERS.KELOLA_AKSES')]];
 const PAGES={};let cur='';
 function shell(){
   Q('#app').innerHTML=`<aside class="side" id="side"><button class="sx" data-act="menuclose" aria-label="Tutup menu">×</button><div class="brand"><img class="logo" src="${LOGO}" alt="Logo Pengembangan Zawiyah Tarekat Idrisiyyah"><div><b>Idrisiyyah<br>Data Center</b><small>Pengembangan Zawiyah</small></div></div>
@@ -523,35 +522,203 @@ const ACT={
  backup:async(d,el)=>{el.disabled=true;try{const x=await api('jalankanBackupDariAplikasi');toast(x.pesan);go('sistem')}catch(e){toast(e.message,1)}finally{el.disabled=false}},
  uji:async(d,el)=>{el.disabled=true;try{const x=await api('getHasilUji');modal({title:'Hasil uji keamanan',wide:true,body:`<p>${x.hasil.length-x.gagal} lulus, <b style="color:${x.gagal?'var(--red)':'var(--green)'}">${x.gagal} gagal</b></p><div class="tw"><table><tbody>${x.hasil.map(h=>`<tr><td>${h.ok?pill('LULUS','ok'):pill('GAGAL','no')}</td><td>${esc(h.nama)}<div class="sub">${esc(h.detail)}</div></td></tr>`).join('')}</tbody></table></div>`,actions:[{label:'Tutup',fn:m=>m.close()}]})}catch(e){toast(e.message,1)}finally{el.disabled=false}}
 };
-document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el||el.tagName==='INPUT')return;if(e.target.closest('button')&&el.tagName!=='BUTTON'&&e.target.closest('button')!==el)return;const f=ACT[el.dataset.act];if(f){Promise.resolve(f(el.dataset,el)).catch(er=>toast(cleanErr(er),1))}});
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el||el.tagName==='INPUT')return;if(el.tagName==='A')e.preventDefault();if(e.target.closest('button')&&el.tagName!=='BUTTON'&&e.target.closest('button')!==el)return;const f=ACT[el.dataset.act];if(f){Promise.resolve(f(el.dataset,el)).catch(er=>toast(cleanErr(er),1))}});
 document.addEventListener('change',e=>{const el=e.target;if(el.dataset.act==='pchk'){ACT.pchk(el.dataset,el);return}
-  const f=el.dataset&&el.dataset.f;if(!f)return;const g=el.closest('[data-st]');if(!g)return;const st=({jamaah:S.jamaah,verif:S.verif,keluarga:S.keluarga,mutasi:S.mutasi,lap:S.lap,pengajuan:S.pengajuan,struktur:S.struktur,audit:S.audit||(S.audit={})})[g.dataset.st];if(!st)return;st[f]=el.value;st.page=1;
-  const k=g.dataset.st;if(k==='jamaah'||k==='verif')refreshJamaah(k==='verif');else if(k==='keluarga')refreshKeluarga();else if(k==='mutasi')refreshMutasi();else if(k==='audit')refreshAudit();else if(k==='pengajuan')go('pengajuan');else if(k==='struktur')refreshStruktur()});
-document.addEventListener('input',e=>{const el=e.target;if(el.dataset.f!=='search')return;const g=el.closest('[data-st]');const k=g.dataset.st;const st=({jamaah:S.jamaah,verif:S.verif,keluarga:S.keluarga,struktur:S.struktur,audit:S.audit||(S.audit={})})[k];st.search=el.value;st.page=1;deb('s'+k,()=>{k==='jamaah'||k==='verif'?refreshJamaah(k==='verif'):k==='keluarga'?refreshKeluarga():k==='struktur'?refreshStruktur():refreshAudit()})});
+  const f=el.dataset&&el.dataset.f;if(!f)return;const g=el.closest('[data-st]');if(!g)return;const st=({jamaah:S.jamaah,verif:S.verif,keluarga:S.keluarga,mutasi:S.mutasi,lap:S.lap,pengajuan:S.pengajuan,struktur:S.struktur,akun:S.akun,audit:S.audit||(S.audit={})})[g.dataset.st];if(!st)return;st[f]=el.value;st.page=1;
+  const k=g.dataset.st;if(k==='jamaah'||k==='verif')refreshJamaah(k==='verif');else if(k==='keluarga')refreshKeluarga();else if(k==='mutasi')refreshMutasi();else if(k==='audit')refreshAudit();else if(k==='pengajuan')go('pengajuan');else if(k==='struktur')refreshStruktur();else if(k==='akun')refreshAkun()});
+document.addEventListener('input',e=>{const el=e.target;if(el.dataset.f!=='search')return;const g=el.closest('[data-st]');const k=g.dataset.st;const st=({jamaah:S.jamaah,verif:S.verif,keluarga:S.keluarga,struktur:S.struktur,akun:S.akun,audit:S.audit||(S.audit={})})[k];st.search=el.value;st.page=1;deb('s'+k,()=>{k==='jamaah'||k==='verif'?refreshJamaah(k==='verif'):k==='keluarga'?refreshKeluarga():k==='struktur'?refreshStruktur():k==='akun'?refreshAkun():refreshAudit()})});
 document.addEventListener('click',e=>{if(e.target.closest('.pick'))return;QA('.pr').forEach(p=>p.hidden=true)});
 
 /* ============ mulai ============ */
 function showDeny(msg,extra){
   Q('#app').innerHTML=`<div class="card deny"><img src="${LOGO}" alt="Logo"><h2>Tidak dapat melanjutkan</h2><p style="color:var(--muted)">${esc(msg)}</p>${extra?`<p class="hint">${esc(extra)}</p>`:''}<button class="btn p" data-act="reload">Coba lagi</button></div>`;
 }
-function showLogin(msg){
-  stack.slice().forEach(m=>m.close());closeSide();
-  Q('#app').innerHTML=`<div class="card deny"><img src="${LOGO}" alt="Logo Pengembangan Zawiyah Tarekat Idrisiyyah"><h2>Idrisiyyah Data Center</h2><p style="color:var(--muted);margin:2px 0 14px">Pengembangan Zawiyah · Tarekat Idrisiyyah</p>${msg?`<div class="err" style="text-align:left">${esc(msg)}</div>`:''}<div id="gbtn" style="display:flex;justify-content:center;margin:18px 0 6px;min-height:44px"></div><p class="hint">Masuk dengan akun Google yang didaftarkan oleh Super Admin.</p></div>`;
-  loadJs('https://accounts.google.com/gsi/client').then(()=>{
-    google.accounts.id.initialize({client_id:CFG.CLIENT_ID,callback:onCred,ux_mode:'popup',auto_select:false});
-    google.accounts.id.renderButton(Q('#gbtn'),{theme:'outline',size:'large',shape:'pill',text:'signin_with',width:280,locale:'id'});
-  }).catch(e=>{const g=Q('#gbtn');if(g)g.innerHTML=`<div class="err">${esc(e.message)}</div>`});
+/* ============ SESI & MODE ============ */
+let TIPE='';try{TIPE=sessionStorage.getItem('idc_t')||''}catch(e){}
+function setTipe(t){TIPE=t||'';try{t?sessionStorage.setItem('idc_t',t):sessionStorage.removeItem('idc_t')}catch(e){}}
+let MODE='';     // ''=belum masuk, 'A'=admin (Google), 'S'=pengurus (username/password)
+let SB=null;     // data pengurus yang sedang masuk
+const lihatPw=(id,btn)=>{const i=Q('#'+id);if(!i)return;const h=i.type==='password';i.type=h?'text':'password';btn.textContent=h?'Sembunyi':'Lihat'};
+const pwField=(id,label,ac)=>`<label for="${id}">${label}</label><div class="pw"><input id="${id}" type="password" autocomplete="${ac||'off'}" autocapitalize="none" spellcheck="false"><button type="button" class="pwb" data-act="lihatpw" data-t="${id}">Lihat</button></div>`;
+const todayLocal=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+
+/* ============ LOGIN ============ */
+function showLogin(msg,tab,user){
+  stack.slice().forEach(m=>m.close());closeSide();MODE='';document.body.classList.remove('sb');
+  let t=tab||'';if(!t){try{t=localStorage.getItem('idc_tab')||''}catch(e){}}if(t!=='P'&&t!=='G')t='P';
+  const head=`<img src="${LOGO}" alt="Logo Pengembangan Zawiyah Tarekat Idrisiyyah"><h2>Idrisiyyah Data Center</h2><p style="color:var(--muted);margin:2px 0 12px">Pengembangan Zawiyah · Tarekat Idrisiyyah</p>
+    <div class="lt"><button class="${t==='P'?'on':''}" data-act="ltab" data-t="P">Pengurus Zawiyah</button><button class="${t==='G'?'on':''}" data-act="ltab" data-t="G">Admin (Google)</button></div>${msg?`<div class="err" style="text-align:left">${esc(msg)}</div>`:''}`;
+  if(t==='P'){
+    Q('#app').innerHTML=`<div class="card deny wide">${head}<div class="lf"><label for="lu">Username</label><input id="lu" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(user||'')}">${pwField('lp','Password','current-password')}
+      <button class="btn p xl" id="lbtn" data-act="lmasuk">Masuk</button><div style="text-align:center;margin-top:14px"><button type="button" class="lnk" data-act="lupa" style="font-size:16px;padding:6px 10px">Lupa password?</button></div>
+      <p class="hint" style="margin-top:14px">Username awal Anda adalah NIJ. Belum punya akun? Hubungi Super Admin.</p></div></div>`;
+    ['#lu','#lp'].forEach(s=>Q(s).addEventListener('keydown',e=>{if(e.key==='Enter')ACT.lmasuk()}));
+    (user?Q('#lp'):Q('#lu')).focus();
+  }else{
+    Q('#app').innerHTML=`<div class="card deny wide">${head}<div id="gbtn" style="display:flex;justify-content:center;margin:18px 0 6px;min-height:44px"></div><p class="hint">Khusus Super Admin, Admin Pusat, dan Admin Zawiyah. Masuk dengan akun Google yang didaftarkan.</p></div>`;
+    loadJs('https://accounts.google.com/gsi/client').then(()=>{
+      google.accounts.id.initialize({client_id:CFG.CLIENT_ID,callback:onCred,ux_mode:'popup',auto_select:false});
+      google.accounts.id.renderButton(Q('#gbtn'),{theme:'outline',size:'large',shape:'pill',text:'signin_with',width:280,locale:'id'});
+    }).catch(e=>{const g=Q('#gbtn');if(g)g.innerHTML=`<div class="err">${esc(e.message)}</div>`});
+  }
 }
 async function onCred(resp){
   const g=Q('#gbtn');if(g)g.innerHTML='<div class="hint">Memeriksa akun…</div>';
-  try{const res=await rpc({action:'login',idToken:resp.credential});setSession(res.session);await enter()}
-  catch(e){setSession('');showLogin(e.message)}
+  try{const res=await rpc({action:'login',idToken:resp.credential});setSession(res.session);setTipe('ADMIN');await enter()}
+  catch(e){setSession('');setTipe('');showLogin(e.message,'G')}
 }
+async function loginPengurus(){
+  const u=val('lu'),p=Q('#lp').value;
+  if(!u||!p){toast('Isi username dan password.',1);return}
+  const b=Q('#lbtn');b.disabled=true;b.textContent='Memeriksa…';
+  try{const res=await rpc({action:'loginPassword',username:u,password:p});setSession(res.session);setTipe('STRUKTUR');await enterStruktur(res.wajibGanti)}
+  catch(e){setSession('');setTipe('');showLogin(e.message,'P',u)}
+}
+function lupaPassword(){
+  modal({title:'Lupa password',sticky:true,body:`<p>Masukkan data berikut. <b>Kode pemulihan</b> ada di lembar akun yang diberikan Super Admin.</p><div class="lf" style="margin-top:6px">
+    <label for="fu">Username</label><input id="fu" autocapitalize="none" spellcheck="false" value="${esc(val('lu'))}">
+    <label for="fk">Kode pemulihan (contoh: ABCD-EFGH-JKLM)</label><input id="fk" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX">
+    <label for="ft">Tanggal lahir Anda</label><input id="ft" type="date" max="${todayLocal()}">
+    ${pwField('fp','Password baru','new-password')}${pwField('fp2','Ulangi password baru','new-password')}</div>
+    <p class="hint">Password boleh berupa kalimat sederhana yang mudah diingat, misalnya "kopi manis pagi hari" (minimal 8 karakter, bukan NIJ atau tanggal lahir).</p>`,
+    actions:[{label:'Batal',fn:m=>m.close()},{label:'Ganti password',cls:'p',fn:async m=>{
+      if(!val('fu')||!val('fk')||!Q('#ft').value)throw new Error('Lengkapi username, kode pemulihan, dan tanggal lahir.');
+      if(Q('#fp').value!==Q('#fp2').value)throw new Error('Password baru dan pengulangannya tidak sama.');
+      let r;try{r=await rpc({action:'lupaPassword',username:val('fu'),kode:val('fk'),tanggalLahir:Q('#ft').value,passwordBaru:Q('#fp').value})}catch(e){throw e}
+      const u=val('fu');m.close();
+      modal({title:'Password berhasil diganti',sticky:true,body:`<p>${esc(r.pesan)}</p><div class="kodebox">${esc(r.kodePemulihanBaru)}</div><p class="hint">Catat atau foto kode ini dan simpan di tempat aman. Kode ini muncul <b>sekali saja</b>.</p>`,
+        actions:[{label:'Saya sudah mencatat, lanjut masuk',cls:'p',fn:async mm=>{mm.close();showLogin('Silakan masuk dengan password baru Anda.','P',u)}}]});
+    }}]});
+}
+
+/* ============ ALUR MASUK ============ */
 async function enter(){
-  boot=await api('getBootstrap');shell();
+  if(TIPE==='STRUKTUR')return enterStruktur();
+  boot=await api('getBootstrap');MODE='A';document.body.classList.remove('sb');shell();
   go(location.hash.slice(1)||'dashboard','replace');
 }
-ACT.logout=async()=>{try{await rpc({action:'logout',session:SESSION})}catch(e){}setSession('');boot=null;try{google.accounts.id.disableAutoSelect()}catch(e){}showLogin('Anda sudah keluar.')};
+async function enterStruktur(wajib){
+  SB=await api('sayaBootstrap');
+  if(SB.wajibGanti||wajib){showGantiPassword();return}
+  MODE='S';boot={mode:'S',perms:{},scope:{all:false,ids:[]},zawiyah:[],referensi:{},jabatan:[],today:todayLocal()};
+  shellStruktur();goS(SNAV.some(x=>x[0]===location.hash.slice(1))?location.hash.slice(1):'qr','replace');
+}
+function showGantiPassword(){
+  MODE='';document.body.classList.remove('sb');
+  Q('#app').innerHTML=`<div class="card deny wide"><img src="${LOGO}" alt="Logo"><h2>Buat password baru</h2><p style="color:var(--muted)">${SB&&SB.nama?'Assalamu\'alaikum, '+esc(SB.nama)+'. ':''}Demi keamanan akun Anda, buat password sendiri sebelum melanjutkan.</p>
+    <div class="lf">${pwField('g0','Password sementara (dari lembar akun)','current-password')}${pwField('g1','Password baru','new-password')}${pwField('g2','Ulangi password baru','new-password')}
+    <p class="hint" style="margin-top:10px">Boleh berupa kalimat sederhana yang mudah diingat, misalnya <b>"kopi manis pagi hari"</b>. Minimal 8 karakter; jangan memakai NIJ, username, atau tanggal lahir.</p>
+    <div class="err" id="gerr" style="display:none"></div><button class="btn p xl" id="gbtn2" data-act="gsimpan">Simpan password</button><button class="btn xl" data-act="logout" style="margin-top:8px">Keluar</button></div></div>`;
+  Q('#g0').focus();
+}
+async function simpanGanti(){
+  const e=Q('#gerr');e.style.display='none';
+  try{
+    if(!Q('#g0').value||!Q('#g1').value)throw new Error('Isi semua kolom password.');
+    if(Q('#g1').value!==Q('#g2').value)throw new Error('Password baru dan pengulangannya tidak sama.');
+    const b=Q('#gbtn2');b.disabled=true;
+    try{await api('ubahPasswordSaya',Q('#g0').value,Q('#g1').value)}finally{b.disabled=false}
+    toast('Password berhasil dibuat.');await enterStruktur();
+  }catch(x){e.textContent=cleanErr(x);e.style.display='block'}
+}
+
+/* ============ HALAMAN PENGURUS ============ */
+const SNAV=[['qr','Beranda','home'],['riwayat','Riwayat','clock'],['laporan','Laporan','doc'],['akun','Akun','user']];
+const SPAGES={};
+function shellStruktur(){
+  document.body.classList.add('sb');
+  Q('#app').innerHTML=`<div class="sx-wrap"><header class="sh"><img src="${LOGO}" alt="Logo"><div><b>Idrisiyyah Data Center</b><small>Halaman Pengurus Zawiyah</small></div></header><main id="spage" class="sp"></main>
+    <nav class="bn" aria-label="Menu pengurus">${SNAV.map(n=>`<button id="sn_${n[0]}" data-act="gos" data-p="${n[0]}">${ico(n[2])}<span>${n[1]}</span></button>`).join('')}</nav></div>`;
+}
+function goS(p,mode){
+  if(_pop){_pop.then(()=>goS(p,mode));return}
+  if(!SPAGES[p])p='qr';
+  cur=p;const h='#'+p;
+  if(mode==='replace')history.replaceState({p},'',h);else if(mode!=='pop'&&location.hash!==h)history.pushState({p},'',h);
+  QA('.bn button').forEach(b=>b.classList.toggle('on',b.id==='sn_'+p));
+  document.title=(SNAV.find(x=>x[0]===p)||[])[1]+' · Idrisiyyah Data Center';
+  Q('#spage').innerHTML=skel(3);SPAGES[p]().catch(e=>{if(Q('#spage'))Q('#spage').innerHTML=`<div class="card err">${esc(cleanErr(e))}</div>`});scrollTo(0,0);
+}
+SPAGES.qr=async()=>{
+  const d=SB;
+  Q('#spage').innerHTML=`<h2 style="margin:4px 0 14px">Assalamu'alaikum</h2>
+  <div class="card big-card"><span class="av2" id="sfoto" style="--s:128px;margin:0 auto 12px">${esc(initials(d.nama))}</span><div style="font-size:22px;font-weight:700;color:var(--ind)">${esc(d.nama)}</div><div class="sub" style="font-size:15px">NIJ ${esc(d.nij)}</div>
+    <div style="margin-top:10px;display:grid;gap:6px">${d.jabatan.map(j=>`<div><span class="pill ok" style="font-size:15px;padding:4px 14px">${esc(j.jabatanLabel)}</span><div class="sub" style="font-size:15px">${esc(j.namaZawiyah)}</div></div>`).join('')}</div></div>
+  <div id="sfwarn"></div>
+  <div class="card"><h3 style="font-size:19px">QR Absensi</h3>${d.kegiatanHariIni.length?'':'<div class="qrbox"><div style="font-size:44px">▦</div><div style="font-size:18px;font-weight:600;color:var(--ind);margin:6px 0">Belum ada kegiatan hari ini</div><div>Saat ada kegiatan untuk Anda, QR absensi akan muncul di sini. Siapkan HP dengan layar terang dan koneksi internet.</div></div>'}</div>`;
+  try{const f=await api('sayaFoto');if(Q('#sfoto')&&f.ada)paint(Q('#sfoto'),f.dataUrl);else if(Q('#sfwarn'))Q('#sfwarn').innerHTML='<div class="warn" style="font-size:15px">Foto Anda belum ada. Hubungi admin Zawiyah agar petugas dapat mencocokkan Anda saat absensi.</div>'}catch(e){}
+};
+SPAGES.riwayat=async()=>{
+  const r=await api('sayaRiwayat');
+  Q('#spage').innerHTML=`<h2 style="margin:4px 0 14px">Riwayat Kehadiran</h2><div class="card">${r.data.length?'':'<div class="qrbox"><div style="font-size:44px">🕘</div><div style="font-size:18px;font-weight:600;color:var(--ind);margin:6px 0">Belum ada riwayat</div><div>Riwayat kehadiran Anda akan tampil di sini setelah Anda mengikuti kegiatan.</div></div>'}</div>`;
+};
+SPAGES.laporan=async()=>{
+  Q('#spage').innerHTML=`<h2 style="margin:4px 0 14px">Laporan Kegiatan Zawiyah</h2><div class="card"><div class="qrbox"><div style="font-size:44px">📝</div><div style="font-size:18px;font-weight:600;color:var(--ind);margin:6px 0">Segera hadir</div><div>Di sini Anda akan mengisi laporan kegiatan Zawiyah (harian, mingguan, bulanan, PHBI, dan lainnya) beserta foto dokumentasi.</div></div></div>`;
+};
+SPAGES.akun=async()=>{
+  Q('#spage').innerHTML=`<h2 style="margin:4px 0 14px">Akun Saya</h2>
+  <div class="card"><div class="sub">Username</div><div style="font-size:20px;font-weight:700;color:var(--ind)" id="sun">${esc(SB.username)}</div><div class="sub" style="margin-top:6px">Terakhir masuk: ${esc(SB.loginTerakhir||'-')}</div></div>
+  <div class="card"><h3 style="font-size:18px">Ganti username</h3><div class="lf">${pwField('a_pw1','Password Anda','current-password')}<label for="a_un">Username baru</label><input id="a_un" autocapitalize="none" spellcheck="false" placeholder="huruf kecil, angka, titik, strip">
+    <button class="btn p xl" data-act="aun">Simpan username</button></div></div>
+  <div class="card"><h3 style="font-size:18px">Ganti password</h3><div class="lf">${pwField('a_p0','Password sekarang','current-password')}${pwField('a_p1','Password baru','new-password')}${pwField('a_p2','Ulangi password baru','new-password')}
+    <p class="hint" style="margin-top:8px">Boleh berupa kalimat sederhana, misalnya "kopi manis pagi hari".</p><button class="btn p xl" data-act="apw">Simpan password</button></div></div>
+  <div class="card"><h3 style="font-size:18px">Lupa password?</h3><p>Di halaman masuk, pilih <b>Lupa password?</b> lalu isi <b>kode pemulihan</b> dari lembar akun Anda. Simpan lembar itu di tempat aman. Jika kode hilang, hubungi Super Admin.</p></div>
+  <button class="btn xl d" data-act="logout">Keluar</button>`;
+};
+
+/* ============ ADMIN: AKUN PENGURUS (Super Admin) ============ */
+Object.assign(IC,{home:'<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',doc:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>'});
+S.akun={search:'',status:'',zawiyah:''};
+PAGES.akun=async()=>{
+  const st=S.akun;
+  Q('#page').innerHTML=`<div class="ph"><div><h1>Akun Pengurus</h1><p>Akun login (username & password) untuk anggota Struktur Zawiyah. Hanya Super Admin.</p></div><div class="tb"><button class="btn" data-act="akmassal">Buat akun massal</button><button class="btn p" data-act="akbuat">＋ Buat akun</button></div></div>
+  <div class="tb" data-st="akun"><input type="search" data-f="search" placeholder="Cari nama, NIJ, atau username…" value="${esc(st.search)}"><select data-f="status">${opts([['','Semua status'],['AKTIF','Aktif'],['NONAKTIF','Nonaktif']],st.status)}</select>${zFilter(st.zawiyah)}</div><div id="akt">${skel(4)}</div>`;
+  await refreshAkun();
+};
+async function refreshAkun(){
+  try{
+    const d=await api('listAkunStruktur',S.akun);if(!Q('#akt'))return;
+    Q('#akt').innerHTML=`${d.tanpaAkun?`<div class="warn">${d.tanpaAkun} pengurus aktif belum memiliki akun. Gunakan <b>Buat akun massal</b>.</div>`:''}<div class="tw"><table><thead><tr><th>Pengurus</th><th>Jabatan</th><th>Username</th><th>Status</th><th>Login terakhir</th><th></th></tr></thead><tbody>${d.data.map(a=>`<tr><td><div class="nm">${esc(a.nama)}</div><div class="sub">${esc(a.nij)}</div></td><td class="sub">${a.jabatan.length?a.jabatan.map(esc).join('<br>'):'<span class="pill no">bukan pengurus aktif</span>'}</td><td><b>${esc(a.username)}</b>${a.wajibGanti?'<div class="sub">belum ganti password awal</div>':''}</td><td>${stPill(a.status)}</td><td class="sub">${esc(a.loginTerakhir||'-')}</td><td style="white-space:nowrap"><button class="btn s" data-act="akreset" data-id="${esc(a.idAkun)}" data-n="${esc(a.nama)}">Reset password</button> <button class="btn s ${a.status==='AKTIF'?'d':''}" data-act="akstatus" data-id="${esc(a.idAkun)}" data-n="${esc(a.nama)}" data-s="${a.status==='AKTIF'?'NONAKTIF':'AKTIF'}">${a.status==='AKTIF'?'Nonaktifkan':'Aktifkan'}</button></td></tr>`).join('')||'<tr><td colspan="6" class="empty">Belum ada akun.</td></tr>'}</tbody></table></div>`;
+  }catch(e){if(Q('#akt'))Q('#akt').innerHTML=`<div class="err">${esc(e.message)}</div>`}
+}
+function lembarAkun(list,judul,gagal){
+  const url=location.origin+location.pathname;
+  modal({title:judul,wide:true,sticky:true,body:`<div class="warn no-print">Password sementara dan kode pemulihan ini <b>hanya tampil sekali</b> dan tidak disimpan. Cetak atau catat sekarang, lalu serahkan kepada pemilik akun.</div>
+    ${gagal&&gagal.length?`<div class="err no-print"><b>Dilewati:</b><br>${gagal.map(g=>esc((g.nama||g.idJamaah)+': '+g.alasan)).join('<br>')}</div>`:''}
+    <div class="psheet">${list.map(a=>`<div class="pcard"><div class="pct">Akun Pengurus · Idrisiyyah Data Center</div><div class="pcn">${esc(a.nama)}</div><div class="sub">NIJ ${esc(a.nij)} · ${a.jabatan.map(esc).join(', ')}</div>
+      <table class="pct2"><tr><td>Alamat</td><td>${esc(url)}</td></tr><tr><td>Username</td><td><b>${esc(a.username)}</b></td></tr><tr><td>Password sementara</td><td><b class="mono">${esc(a.passwordSementara)}</b></td></tr><tr><td>Kode pemulihan</td><td><b class="mono">${esc(a.kodePemulihan)}</b></td></tr></table>
+      <ol class="pcs"><li>Buka alamat di atas, pilih <b>Pengurus Zawiyah</b>, lalu masuk dengan username dan password sementara.</li><li>Anda akan diminta membuat password baru sendiri.</li><li>Simpan lembar ini. <b>Kode pemulihan</b> dipakai bila Anda lupa password.</li></ol></div>`).join('')}</div>`,
+    actions:[{label:'Tutup',fn:m=>m.close()},{label:'🖨 Cetak',cls:'p',fn:async m=>{window.print()}}]});
+}
+async function akBuat(){
+  const k=await api('kandidatAkunStruktur','');
+  if(!k.data.length){toast('Tidak ada pengurus aktif yang belum memiliki akun.',1);return}
+  modal({title:'Buat akun pengurus',sticky:true,body:`${fld('Pengurus *','kp',`<select id="kp">${opts(k.data.map(x=>[x.idJamaah,x.nama+' — '+x.jabatan.join(', ')]),'','— pilih pengurus —')}</select>`,1)}
+    <div class="fl f" style="margin-top:10px"><label for="ku">Username</label><input id="ku" autocapitalize="none" spellcheck="false" placeholder="otomatis dari NIJ"></div><p class="hint">Username awal = NIJ (huruf kecil). Pemilik akun dapat menggantinya sendiri.</p>`,
+    init:m=>{Q('#kp',m.el).addEventListener('change',()=>{const x=k.data.find(y=>y.idJamaah===val('kp'));Q('#ku',m.el).value=x?x.usernameUsulan:''})},
+    actions:[{label:'Batal',fn:m=>m.close()},{label:'Buat akun',cls:'p',fn:async m=>{if(!val('kp'))throw new Error('Pilih pengurus.');const r=await api('buatAkunStruktur',{idJamaah:val('kp'),username:val('ku')});m.close();toast(r.pesan);lembarAkun([r.akun],'Lembar akun');if(cur==='akun')refreshAkun()}}]});
+}
+async function akMassal(){
+  let list=[];
+  const draw=m=>{Q('#kl',m.el).innerHTML=list.length?`<label class="chk"><input type="checkbox" id="kall" checked> <b>Pilih semua (${list.length})</b></label>`+list.map(x=>`<label class="chk"><input type="checkbox" class="kc" value="${esc(x.idJamaah)}" checked> ${esc(x.nama)} <span class="sub">— ${esc(x.jabatan.join(', '))} · username: ${esc(x.usernameUsulan||'(isi manual)')}</span></label>`).join(''):'<div class="empty">Tidak ada pengurus tanpa akun pada pilihan ini.</div>';
+    const a=Q('#kall',m.el);if(a)a.onchange=()=>QA('.kc',m.el).forEach(c=>c.checked=a.checked)};
+  modal({title:'Buat akun massal',wide:true,sticky:true,body:`${fld('Zawiyah','kz',`<select id="kz">${opts(boot.zawiyah.filter(z=>z.status==='AKTIF').map(z=>[z.id,z.nama]),'','Semua Zawiyah')}</select>`,1)}<div id="kl" style="margin-top:12px;max-height:46vh;overflow:auto">${skel(3)}</div><p class="hint">Hanya pengurus aktif yang belum memiliki akun. Username dibuat dari NIJ; yang NIJ-nya tidak memenuhi syarat username akan dilewati dan dilaporkan.</p>`,
+    init:async m=>{const load=async()=>{const k=await api('kandidatAkunStruktur',val('kz'));list=k.data;draw(m)};Q('#kz',m.el).addEventListener('change',()=>load().catch(e=>m.err(cleanErr(e))));try{await load()}catch(e){m.err(cleanErr(e))}},
+    actions:[{label:'Batal',fn:m=>m.close()},{label:'Buat akun terpilih',cls:'p',fn:async m=>{const ids=QA('.kc:checked',m.el).map(c=>c.value);if(!ids.length)throw new Error('Pilih minimal satu pengurus.');const r=await api('buatAkunMassal',ids);m.close();toast(r.pesan);if(r.akun.length)lembarAkun(r.akun,'Lembar akun ('+r.akun.length+')',r.gagal);else toast('Tidak ada akun yang dibuat: '+(r.gagal[0]||{}).alasan,1);if(cur==='akun')refreshAkun()}}]});
+}
+
+/* ============ AKSI ============ */
+Object.assign(ACT,{
+  ltab:(d)=>{try{localStorage.setItem('idc_tab',d.t)}catch(e){}showLogin('',d.t)},
+  lmasuk:()=>loginPengurus(),lupa:()=>lupaPassword(),lihatpw:(d,el)=>lihatPw(d.t,el),gsimpan:()=>simpanGanti(),
+  gos:(d)=>goS(d.p),
+  aun:async()=>{const r=await api('ubahUsernameSaya',Q('#a_pw1').value,val('a_un'));SB.username=r.username;toast(r.pesan);goS('akun','replace')},
+  apw:async()=>{if(Q('#a_p1').value!==Q('#a_p2').value)throw new Error('Password baru dan pengulangannya tidak sama.');const r=await api('ubahPasswordSaya',Q('#a_p0').value,Q('#a_p1').value);toast(r.pesan);['a_p0','a_p1','a_p2'].forEach(i=>Q('#'+i).value='')},
+  akbuat:akBuat,akmassal:akMassal,
+  akreset:async(d)=>{const a=await ask('Reset password',`Password <b>${esc(d.n)}</b> akan direset. Semua sesi lamanya dicabut dan dibuat password sementara serta kode pemulihan baru.`,'Reset',1,'d');if(!a)return;const r=await api('resetAkunStruktur',d.id,a);toast(r.pesan);lembarAkun([r.akun],'Lembar akun (reset)');refreshAkun()},
+  akstatus:async(d)=>{const a=await ask(d.s==='AKTIF'?'Aktifkan akun':'Nonaktifkan akun',esc(d.n),d.s==='AKTIF'?'Aktifkan':'Nonaktifkan',1,d.s==='AKTIF'?'p':'d');if(!a)return;const r=await api('setStatusAkunStruktur',d.id,d.s,a);toast(r.pesan);refreshAkun()}
+});
+ACT.logout=async()=>{try{await rpc({action:'logout',session:SESSION})}catch(e){}setSession('');setTipe('');boot=null;SB=null;try{google.accounts.id.disableAutoSelect()}catch(e){}showLogin('Anda sudah keluar.')};
 ACT.reload=()=>location.reload();
 window.addEventListener('error',e=>{try{toast('Kesalahan: '+e.message,1)}catch(x){}});
 (async function start(){
